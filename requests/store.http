@@ -1,0 +1,393 @@
+```http
+@baseUrl = http://localhost:8080
+
+### ==========================================
+### 0. Load IDs from seed.sql
+### ==========================================
+
+GET {{baseUrl}}/api/categories
+
+> {%
+    const category = response.body.find(x => x.name === "Monitors");
+    client.global.set("seedCategoryId", category.id);
+    client.global.set("runTag", Date.now().toString());
+    client.global.set("testCategoryName", "HTTP Test Category " + client.global.get("runTag"));
+%}
+
+###
+
+GET {{baseUrl}}/api/suppliers
+
+> {%
+    const supplier = response.body.find(x => x.name === "Cairo Office Supplies");
+    client.global.set("seedSupplierId", supplier.id);
+    client.global.set("testSupplierName", "HTTP Test Supplier " + client.global.get("runTag"));
+%}
+
+###
+
+GET {{baseUrl}}/api/products
+
+> {%
+    const product = response.body.find(x => x.name === "Dell 24-inch Monitor");
+    client.global.set("seedProductId", product.id);
+%}
+
+
+### ==========================================
+### 1. Initial Data
+### ==========================================
+
+GET {{baseUrl}}/api/categories
+
+###
+
+GET {{baseUrl}}/api/suppliers
+
+###
+
+GET {{baseUrl}}/api/products
+
+
+### ==========================================
+### 2. Category CRUD
+### ==========================================
+
+### Create category
+POST {{baseUrl}}/api/categories
+Content-Type: application/json
+
+{
+  "name": "{{testCategoryName}}"
+}
+
+> {%
+    client.global.set("testCategoryId", response.body.id);
+%}
+
+###
+
+### Get category
+GET {{baseUrl}}/api/categories/{{testCategoryId}}
+
+###
+
+### Update category
+PUT {{baseUrl}}/api/categories/{{testCategoryId}}
+Content-Type: application/json
+
+{
+  "name": "Updated {{testCategoryName}}"
+}
+
+###
+
+### Get category products
+GET {{baseUrl}}/api/categories/{{testCategoryId}}
+
+###
+
+### Expected 409: Duplicate category name
+POST {{baseUrl}}/api/categories
+Content-Type: application/json
+
+{
+  "name": "Monitors"
+}
+
+
+### ==========================================
+### 3. Supplier CRUD
+### ==========================================
+
+### Create supplier
+POST {{baseUrl}}/api/suppliers
+Content-Type: application/json
+
+{
+  "name": "{{testSupplierName}}",
+  "phone": "01000000000",
+  "city": "Cairo"
+}
+
+> {%
+    client.global.set("testSupplierId", response.body.id);
+%}
+
+###
+
+### Get supplier
+GET {{baseUrl}}/api/suppliers/{{testSupplierId}}
+
+###
+
+### Update supplier
+PUT {{baseUrl}}/api/suppliers/{{testSupplierId}}
+Content-Type: application/json
+
+{
+  "name": "Updated {{testSupplierName}}",
+  "phone": "01011111111",
+  "city": "Alexandria"
+}
+
+###
+
+### Get supplier products
+GET {{baseUrl}}/api/suppliers/{{testSupplierId}}/products
+
+###
+
+### Expected 409: Duplicate supplier name
+POST {{baseUrl}}/api/suppliers
+Content-Type: application/json
+
+{
+  "name": "Cairo Office Supplies",
+  "phone": "01000000000",
+  "city": "Cairo"
+}
+
+
+### ==========================================
+### 4. Product CRUD
+### ==========================================
+
+### Create product
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "HTTP Test Product {{runTag}}",
+  "price": 2500,
+  "stock": 12,
+  "categoryId": {{testCategoryId}},
+  "supplierId": {{testSupplierId}}
+}
+
+> {%
+    client.global.set("testProductId", response.body.id);
+%}
+
+###
+
+### Get product
+GET {{baseUrl}}/api/products/{{testProductId}}
+
+###
+
+### Update product (valid price change)
+PUT {{baseUrl}}/api/products/{{testProductId}}
+Content-Type: application/json
+
+{
+  "name": "HTTP Test Product Updated {{runTag}}",
+  "price": 2700,
+  "stock": 12,
+  "categoryId": {{testCategoryId}},
+  "supplierId": {{testSupplierId}}
+}
+
+###
+
+### Sell 2 units
+POST {{baseUrl}}/api/products/{{testProductId}}/sell
+Content-Type: application/json
+
+{
+  "quantity": 2
+}
+
+###
+
+### Restock 10 units
+POST {{baseUrl}}/api/products/{{testProductId}}/restock
+Content-Type: application/json
+
+{
+  "quantity": 10
+}
+
+
+### ==========================================
+### 5. ResourceNotFoundException
+### Expected status: 404
+### ==========================================
+
+### Missing product
+GET {{baseUrl}}/api/products/999999
+
+###
+
+### Missing category
+GET {{baseUrl}}/api/categories/999999
+
+###
+
+### Missing supplier
+GET {{baseUrl}}/api/suppliers/999999
+
+###
+
+### Missing category while creating a product
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Unknown Category Product {{runTag}}",
+  "price": 100,
+  "stock": 1,
+  "categoryId": 999999,
+  "supplierId": {{seedSupplierId}}
+}
+
+###
+
+### Missing supplier while creating a product
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Unknown Supplier Product {{runTag}}",
+  "price": 100,
+  "stock": 1,
+  "categoryId": {{seedCategoryId}},
+  "supplierId": 999999
+}
+
+
+### ==========================================
+### 6. DuplicateResourceException
+### Expected status: 409
+### ==========================================
+
+### Duplicate product name (case-insensitive)
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "dell 24-inch monitor",
+  "price": 30000,
+  "stock": 2,
+  "categoryId": {{seedCategoryId}},
+  "supplierId": {{seedSupplierId}}
+}
+
+
+### ==========================================
+### 7. BusinessRuleException
+### Expected status: 409
+### ==========================================
+
+### Oversell
+POST {{baseUrl}}/api/products/1/sell
+Content-Type: application/json
+
+{
+  "quantity": 1000
+}
+
+###
+
+### Price increase over 50%
+### Seed product price = 6500
+### New price = 20000
+PUT {{baseUrl}}/api/products/{{seedProductId}}
+Content-Type: application/json
+
+{
+  "name": "Dell 24-inch Monitor",
+  "price": 20000,
+  "stock": 5,
+  "categoryId": {{seedCategoryId}},
+  "supplierId": {{seedSupplierId}}
+}
+
+###
+
+### Price increase by 53.8% (boundary test)
+### Expected 409 according to the requirement.
+### Current implementation is likely to return 200 because of a bug.
+PUT {{baseUrl}}/api/products/{{seedProductId}}
+Content-Type: application/json
+
+{
+  "name": "Dell 24-inch Monitor",
+  "price": 10000,
+  "stock": 5,
+  "categoryId": {{seedCategoryId}},
+  "supplierId": {{seedSupplierId}}
+}
+
+
+### ==========================================
+### 8. RelatedResourceException
+### Expected status: 409
+### ==========================================
+
+### Cannot delete category while it has a product
+DELETE {{baseUrl}}/api/categories/{{testCategoryId}}
+
+###
+
+### Cannot delete supplier while it has a product
+DELETE {{baseUrl}}/api/suppliers/{{testSupplierId}}
+
+
+### ==========================================
+### 9. Validation Exception
+### Expected status: 400
+### ==========================================
+
+### Invalid product fields
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "",
+  "price": 0,
+  "stock": -1,
+  "categoryId": null,
+  "supplierId": 1
+}
+
+###
+
+### Invalid quantity
+POST {{baseUrl}}/api/products/{{testProductId}}/sell
+Content-Type: application/json
+
+{
+  "quantity": 0
+}
+
+###
+
+### Invalid JSON
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Invalid JSON",
+  "price":
+}
+
+
+### ==========================================
+### 10. Cleanup
+### Run only after testing the exceptions above
+### ==========================================
+
+### Delete test product
+DELETE {{baseUrl}}/api/products/{{testProductId}}
+
+###
+
+### Delete test category
+DELETE {{baseUrl}}/api/categories/{{testCategoryId}}
+
+###
+
+### Delete test supplier
+DELETE {{baseUrl}}/api/suppliers/{{testSupplierId}}
+```
