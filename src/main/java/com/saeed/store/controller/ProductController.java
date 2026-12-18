@@ -53,4 +53,19 @@ public class ProductController {
         service.delete(id);
     }
 
+    @PostMapping("/{id}/sell")
+    public ProductDto sell(
+            @PathVariable Long id,
+            @Valid @RequestBody QuantityRequest request
+    ) {
+        return service.sell(id, request);
+    }
+
+    @PostMapping("/{id}/restock")
+    public ProductDto restock(
+            @PathVariable Long id,
+            @Valid @RequestBody QuantityRequest request
+    ) {
+        return service.restock(id, request);
+    }
 }
